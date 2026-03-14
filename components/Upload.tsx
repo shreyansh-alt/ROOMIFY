@@ -37,6 +37,7 @@ const Upload = ({ onComplete }: UploadProps) => {
 
         const reader = new FileReader();
         reader.onerror = () => {
+            console.error("File reading error");
             setFile(null);
             setProgress(0);
         };
@@ -51,8 +52,16 @@ const Upload = ({ onComplete }: UploadProps) => {
                             clearInterval(intervalRef.current);
                             intervalRef.current = null;
                         }
-                        timeoutRef.current = setTimeout(() => {
-                            onComplete?.(base64Data);
+                        timeoutRef.current = setTimeout(async () => {
+                            try {
+                                console.log("Triggering onComplete callback");
+                                await onComplete?.(base64Data);
+                                console.log("onComplete callback finished");
+                            } catch (error) {
+                                console.error("Error in onComplete callback:", error);
+                                setFile(null);
+                                setProgress(0);
+                            }
                             timeoutRef.current = null;
                         }, REDIRECT_DELAY_MS);
                         return 100;

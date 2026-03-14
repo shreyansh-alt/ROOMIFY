@@ -21,8 +21,10 @@ export default function Home() {
 
     const handleUploadComplete = async (base64Image: string) => {
         try {
-
-            if(isCreatingProjectRef.current) return false;
+            if(isCreatingProjectRef.current) {
+                console.warn("Project creation already in progress");
+                return false;
+            }
             isCreatingProjectRef.current = true;
             const newId = Date.now().toString();
             const name = `Residence ${newId}`;
@@ -33,24 +35,41 @@ export default function Home() {
                 timestamp: Date.now()
             }
 
+            console.log("Creating project with ID:", newId);
             const saved = await createProject({ item: newItem, visibility: 'private' });
 
             if(!saved) {
-                console.error("Failed to create project");
-                return false;
+                console.error("Failed to create project, but navigating to visualizer");
+                // Still navigate to visualizer even if save failed, so generation can proceed
+            } else {
+                console.log("Project saved successfully:", saved);
+                setProjects((prev) => [saved, ...prev]);
             }
 
-            setProjects((prev) => [saved, ...prev]);
-
+            console.log("Navigating to visualizer with ID:", newId);
             navigate(`/visualizer/${newId}`, {
                 state: {
-                    initialImage: saved.sourceImage,
-                    initialRendered: saved.renderedImage || null,
+                    initialImage: base64Image,
+                    initialRendered: null,
                     name
-                }
+                },
+                replace: true
             });
 
             return true;
+        } catch (error) {
+            console.error("Upload complete handler error:", error);
+            // Still try to navigate on error
+            const newId = Date.now().toString();
+            navigate(`/visualizer/${newId}`, {
+                state: {
+                    initialImage: base64Image,
+                    initialRendered: null,
+                    name: `Residence ${newId}`
+                },
+                replace: true
+            });
+            return false;
         } finally {
             isCreatingProjectRef.current = false;
         }

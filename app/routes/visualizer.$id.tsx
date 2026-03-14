@@ -1,4 +1,4 @@
-import { useNavigate, useOutletContext, useParams} from "react-router";
+import { useNavigate, useOutletContext, useParams, useLocation} from "react-router";
 import {useEffect, useRef, useState} from "react";
 import {generate3DView} from "../../lib/ai.action";
 import {Box, Download, RefreshCcw, Share2, X} from "lucide-react";
@@ -9,6 +9,7 @@ import {ReactCompareSlider, ReactCompareSliderImage} from "react-compare-slider"
 const VisualizerId = () => {
     const { id } = useParams();
     const navigate = useNavigate();
+    const location = useLocation();
     const { userId } = useOutletContext<AuthContext>()
 
     const hasInitialGenerated = useRef(false);
@@ -35,10 +36,12 @@ const VisualizerId = () => {
         if(!id || !item.sourceImage) return;
 
         try {
+            console.log("Starting 3D view generation for project:", id);
             setIsProcessing(true);
             const result = await generate3DView({ sourceImage: item.sourceImage });
 
             if(result.renderedImage) {
+                console.log("Generation successful, updating image");
                 setCurrentImage(result.renderedImage);
 
                 const updatedItem = {
@@ -53,9 +56,14 @@ const VisualizerId = () => {
                 const saved = await createProject({ item: updatedItem, visibility: "private" })
 
                 if(saved) {
+                    console.log("Project updated successfully");
                     setProject(saved);
                     setCurrentImage(saved.renderedImage || result.renderedImage);
+                } else {
+                    console.warn("Failed to save updated project, but image is displayed");
                 }
+            } else {
+                console.warn("Generation returned no rendered image");
             }
         } catch (error) {
             console.error('Generation failed: ', error)
@@ -74,13 +82,39 @@ const VisualizerId = () => {
             }
 
             setIsProjectLoading(true);
+            console.log("Loading project with ID:", id);
+
+            // Check if we have initial state from navigation
+            const locationState = location.state as any;
+            if (locationState?.initialImage && !project) {
+                console.log("Using initial image from navigation state");
+                const initialProject: DesignItem = {
+                    id: id,
+                    name: locationState.name || `Residence ${id}`,
+                    sourceImage: locationState.initialImage,
+                    renderedImage: locationState.initialRendered || undefined,
+                    timestamp: Date.now(),
+                };
+                if (isMounted) {
+                    setProject(initialProject);
+                    setCurrentImage(initialProject.renderedImage || null);
+                    setIsProjectLoading(false);
+                    hasInitialGenerated.current = false;
+                }
+                return;
+            }
 
             const fetchedProject = await getProjectById({ id });
 
             if (!isMounted) return;
 
-            setProject(fetchedProject);
-            setCurrentImage(fetchedProject?.renderedImage || null);
+            if (fetchedProject) {
+                setProject(fetchedProject);
+                setCurrentImage(fetchedProject.renderedImage || null);
+            } else if (!locationState?.initialImage) {
+                // Only show error if we don't have initial state
+                console.warn("Project not found and no initial state provided");
+            }
             setIsProjectLoading(false);
             hasInitialGenerated.current = false;
         };
@@ -101,11 +135,13 @@ const VisualizerId = () => {
             return;
 
         if (project.renderedImage) {
+            console.log("Project already has rendered image, skipping generation");
             setCurrentImage(project.renderedImage);
             hasInitialGenerated.current = true;
             return;
         }
 
+        console.log("Triggering generation for new project");
         hasInitialGenerated.current = true;
         void runGeneration(project);
     }, [project, isProjectLoading]);
